@@ -1,0 +1,59 @@
+---
+name: build-windows-x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Check out BerthingPi
+        uses: actions/checkout@v4
+        with:
+          path: BerthingPi
+
+      - name: Check out pinned ShipDriver build template
+        uses: actions/checkout@v4
+        with:
+          repository: Rasbats/shipdriver_pi
+          ref: bae99f7ffa92e4ad50d1476b3183d97c21c2e490
+          path: shipdriver
+
+      - name: Check out pinned OpenCPN API 1.22 libraries
+        uses: actions/checkout@v4
+        with:
+          repository: OpenCPN/opencpn-libs
+          ref: d48f9d265a2477b35e4077f371585c0b6a765be5
+          path: shipdriver/opencpn-libs
+
+      - name: Apply BerthingPi package configuration
+        shell: pwsh
+        run: |
+          Copy-Item "BerthingPi/Plugin.cmake" "shipdriver/Plugin.cmake" -Force
+          Copy-Item "BerthingPi/ci/build-windows.bat" "shipdriver/ci/build-windows.bat" -Force
+
+      - name: Set up MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build OpenCPN installation tarball
+        shell: cmd
+        working-directory: shipdriver
+        run: call ci\build-windows.bat
+
+      - name: Upload installation package
+        uses: actions/upload-artifact@v4
+        with:
+          name: BerthingPi-1.0.0-OpenCPN-5.14.2-Windows-x64
+          path: |
+            shipdriver/build/*.tar.gz
+            shipdriver/build/*.xml
+          if-no-files-found: error
