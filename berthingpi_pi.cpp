@@ -356,12 +356,22 @@ void berthingpi_pi::LoadConfig() {
   config->Read("PivotRatioFromBow", &m_settings.pivot_ratio_from_bow, 0.33);
   config->Read("PredictionSeconds", &m_settings.prediction_seconds, 20);
   config->Read("DrawHull", &m_settings.draw_hull, true);
+  config->Read("SimulationPositionValid", &m_settings.simulation_position_valid,
+               false);
+  config->Read("SimulationLatitude", &m_settings.simulation_latitude, 0.0);
+  config->Read("SimulationLongitude", &m_settings.simulation_longitude, 0.0);
+  config->Read("SimulationHeading", &m_settings.simulation_heading_deg, 0.0);
+  config->Read("SimulationCOG", &m_settings.simulation_cog_deg, 0.0);
+  config->Read("SimulationSOG", &m_settings.simulation_sog_kn, 0.0);
   config->Read("HasBerth", &m_has_berth, false);
   config->Read("BerthALatitude", &m_berth_a.latitude, 0.0);
   config->Read("BerthALongitude", &m_berth_a.longitude, 0.0);
   config->Read("BerthBLatitude", &m_berth_b.latitude, 0.0);
   config->Read("BerthBLongitude", &m_berth_b.longitude, 0.0);
   config->SetPath(previous_path);
+
+  // 安全约束：模拟参数可以保留，但每次启动必须重新明确开启模拟模式。
+  m_settings.simulation_mode = false;
 
   if (!std::isfinite(m_settings.ship_length_m) ||
       !std::isfinite(m_settings.ship_beam_m) ||
@@ -376,6 +386,26 @@ void berthingpi_pi::LoadConfig() {
        m_settings.prediction_seconds != 20 &&
        m_settings.prediction_seconds != 30)) {
     m_settings = BerthingSettings{};
+  }
+
+  if (!m_settings.simulation_position_valid ||
+      !IsValidPosition(m_settings.simulation_latitude,
+                       m_settings.simulation_longitude) ||
+      !std::isfinite(m_settings.simulation_heading_deg) ||
+      !std::isfinite(m_settings.simulation_cog_deg) ||
+      !std::isfinite(m_settings.simulation_sog_kn) ||
+      m_settings.simulation_heading_deg < 0.0 ||
+      m_settings.simulation_heading_deg >= 360.0 ||
+      m_settings.simulation_cog_deg < 0.0 ||
+      m_settings.simulation_cog_deg >= 360.0 ||
+      m_settings.simulation_sog_kn < 0.0 ||
+      m_settings.simulation_sog_kn > 100.0) {
+    m_settings.simulation_position_valid = false;
+    m_settings.simulation_latitude = 0.0;
+    m_settings.simulation_longitude = 0.0;
+    m_settings.simulation_heading_deg = 0.0;
+    m_settings.simulation_cog_deg = 0.0;
+    m_settings.simulation_sog_kn = 0.0;
   }
 
   if (m_has_berth &&
@@ -410,6 +440,12 @@ void berthingpi_pi::SaveConfig() const {
   config->Write("PivotRatioFromBow", m_settings.pivot_ratio_from_bow);
   config->Write("PredictionSeconds", m_settings.prediction_seconds);
   config->Write("DrawHull", m_settings.draw_hull);
+  config->Write("SimulationPositionValid", m_settings.simulation_position_valid);
+  config->Write("SimulationLatitude", m_settings.simulation_latitude);
+  config->Write("SimulationLongitude", m_settings.simulation_longitude);
+  config->Write("SimulationHeading", m_settings.simulation_heading_deg);
+  config->Write("SimulationCOG", m_settings.simulation_cog_deg);
+  config->Write("SimulationSOG", m_settings.simulation_sog_kn);
   config->Write("HasBerth", m_has_berth);
   config->Write("BerthALatitude", m_berth_a.latitude);
   config->Write("BerthALongitude", m_berth_a.longitude);
@@ -624,7 +660,15 @@ void berthingpi_pi::ClearBerth() {
 
 void berthingpi_pi::ShowSettingsDialog() {
   wxWindow* canvas = GetOCPNCanvasWindow();
-  BerthingSettingsDialog dialog(canvas, m_settings);
+  BerthingSettings dialog_settings = m_settings;
+  if (!dialog_settings.simulation_position_valid && m_has_current_viewport &&
+      IsValidPosition(m_current_viewport.clat, m_current_viewport.clon)) {
+    dialog_settings.simulation_latitude = m_current_viewport.clat;
+    dialog_settings.simulation_longitude = m_current_viewport.clon;
+    dialog_settings.simulation_position_valid = true;
+  }
+
+  BerthingSettingsDialog dialog(canvas, dialog_settings);
   if (dialog.ShowModal() != wxID_OK) {
     return;
   }
@@ -632,6 +676,14 @@ void berthingpi_pi::ShowSettingsDialog() {
   SaveConfig();
   UpdateDerivedData();
   UpdatePanel();
+  if (m_settings.simulation_mode && m_settings.simulation_position_valid &&
+      m_has_current_viewport &&
+      std::isfinite(m_current_viewport.view_scale_ppm) &&
+      m_current_viewport.view_scale_ppm > 0.0) {
+    CanvasJumpToPosition(canvas, m_settings.simulation_latitude,
+                         m_settings.simulation_longitude,
+                         m_current_viewport.view_scale_ppm);
+  }
   RequestChartRefresh();
 }
 
@@ -643,19 +695,53 @@ void berthingpi_pi::OnPanelTimer() {
   RequestChartRefresh();
 }
 
+VesselState berthingpi_pi::GetEffectiveVessel() const {
+  if (!m_settings.simulation_mode) {
+    return m_vessel;
+  }
+
+  VesselState simulated;
+  simulated.position = {m_settings.simulation_latitude,
+                        m_settings.simulation_longitude};
+  simulated.position_valid =
+      m_settings.simulation_position_valid &&
+      IsValidPosition(simulated.position.latitude, simulated.position.longitude);
+  simulated.heading_deg = Normalize360(m_settings.simulation_heading_deg);
+  simulated.heading_valid = std::isfinite(m_settings.simulation_heading_deg);
+  simulated.cog_deg = Normalize360(m_settings.simulation_cog_deg);
+  simulated.sog_kn = m_settings.simulation_sog_kn;
+  simulated.rot_deg_min = 0.0;
+  simulated.rot_valid = true;
+  return simulated;
+}
+
 bool berthingpi_pi::HasFreshPosition() const {
+  if (m_settings.simulation_mode) {
+    return GetEffectiveVessel().position_valid;
+  }
   return m_vessel.position_valid && IsFresh(m_vessel.position_time);
 }
 
 bool berthingpi_pi::HasFreshHeading() const {
+  if (m_settings.simulation_mode) {
+    return std::isfinite(m_settings.simulation_heading_deg);
+  }
   return m_vessel.heading_valid && IsFresh(m_vessel.heading_time);
 }
 
 bool berthingpi_pi::HasFreshRot() const {
+  if (m_settings.simulation_mode) {
+    return true;
+  }
   return m_vessel.rot_valid && IsFresh(m_vessel.rot_time);
 }
 
 bool berthingpi_pi::HasValidCourseAndSpeed() const {
+  if (m_settings.simulation_mode) {
+    return HasFreshPosition() && std::isfinite(m_settings.simulation_cog_deg) &&
+           std::isfinite(m_settings.simulation_sog_kn) &&
+           m_settings.simulation_sog_kn >= 0.0;
+  }
   return HasFreshPosition() && std::isfinite(m_vessel.cog_deg) &&
          std::isfinite(m_vessel.sog_kn);
 }
@@ -701,9 +787,10 @@ ShipGeometry berthingpi_pi::CalculateShipGeometry() const {
     return geometry;
   }
 
-  const double heading = m_vessel.heading_deg;
+  const VesselState vessel = GetEffectiveVessel();
+  const double heading = vessel.heading_deg;
   const double half_length = m_settings.ship_length_m / 2.0;
-  geometry.centre = MovePoint(m_vessel.position, heading + 180.0,
+  geometry.centre = MovePoint(vessel.position, heading + 180.0,
                               m_settings.antenna_offset_m);
   geometry.bow = MovePoint(geometry.centre, heading, half_length);
   geometry.stern = MovePoint(geometry.centre, heading + 180.0, half_length);
@@ -774,14 +861,15 @@ BerthMetrics berthingpi_pi::CalculateBerthMetrics(
   metrics.valid = true;
 
   if (HasValidCourseAndSpeed()) {
+    const VesselState vessel = GetEffectiveVessel();
     double line_length_m = 0.0;
     double line_bearing = 0.0;
     if (GetDistanceAndBearing(m_berth_a, m_berth_b, line_length_m,
                               line_bearing)) {
       const double speed_mps =
-          m_vessel.sog_kn * kMetersPerNauticalMile / kSecondsPerHour;
+          vessel.sog_kn * kMetersPerNauticalMile / kSecondsPerHour;
       const double relative_course =
-          ToRadians(Normalize180(m_vessel.cog_deg - line_bearing));
+          ToRadians(Normalize180(vessel.cog_deg - line_bearing));
 
       // 横移正方向为泊位线 A->B 的右舷侧，接近速度向线为正。
       metrics.lateral_speed_mps = speed_mps * std::sin(relative_course);
@@ -807,17 +895,20 @@ std::vector<PredictionPoint> berthingpi_pi::CalculatePrediction() const {
 
   // 简化模型：SOG 不变，ROT 直接作用于 COG，每秒进行一步外推。
   // 后续可在这里加入流速修正，但不应把结果解释为动力学仿真。
-  const double rot = HasFreshRot() ? m_vessel.rot_deg_min : 0.0;
+  const VesselState vessel = GetEffectiveVessel();
+  const double rot = m_settings.simulation_mode
+                         ? 0.0
+                         : (HasFreshRot() ? vessel.rot_deg_min : 0.0);
   const double speed_mps =
-      m_vessel.sog_kn * kMetersPerNauticalMile / kSecondsPerHour;
-  GeoPoint position = m_vessel.position;
+      vessel.sog_kn * kMetersPerNauticalMile / kSecondsPerHour;
+  GeoPoint position = vessel.position;
   prediction.reserve(m_settings.prediction_seconds);
 
   for (int second = 1; second <= m_settings.prediction_seconds; ++second) {
     const double course_begin =
-        m_vessel.cog_deg + rot * static_cast<double>(second - 1) / 60.0;
+        vessel.cog_deg + rot * static_cast<double>(second - 1) / 60.0;
     const double course_end =
-        m_vessel.cog_deg + rot * static_cast<double>(second) / 60.0;
+        vessel.cog_deg + rot * static_cast<double>(second) / 60.0;
     const double course_step =
         course_begin + Normalize180(course_end - course_begin) / 2.0;
     position = MovePoint(position, course_step, speed_mps);
@@ -834,20 +925,21 @@ void berthingpi_pi::UpdateDerivedData() {
 
 BerthingDisplayData berthingpi_pi::BuildDisplayData() const {
   BerthingDisplayData data;
+  const VesselState vessel = GetEffectiveVessel();
   const bool has_position = HasFreshPosition();
   const bool has_heading = HasFreshHeading();
   const bool has_rot = HasFreshRot();
 
   if (has_position) {
-    data.latitude = MakeValue(FormatLatitude(m_vessel.position.latitude));
-    data.longitude = MakeValue(FormatLongitude(m_vessel.position.longitude));
-    if (std::isfinite(m_vessel.cog_deg)) {
-      data.cog = MakeValue(wxString::Format("%.1f deg", m_vessel.cog_deg));
+    data.latitude = MakeValue(FormatLatitude(vessel.position.latitude));
+    data.longitude = MakeValue(FormatLongitude(vessel.position.longitude));
+    if (std::isfinite(vessel.cog_deg)) {
+      data.cog = MakeValue(wxString::Format("%.1f deg", vessel.cog_deg));
     } else {
       data.cog.severity = 2;
     }
-    if (std::isfinite(m_vessel.sog_kn)) {
-      data.sog = MakeValue(wxString::Format("%.2f kn", m_vessel.sog_kn));
+    if (std::isfinite(vessel.sog_kn)) {
+      data.sog = MakeValue(wxString::Format("%.2f kn", vessel.sog_kn));
     } else {
       data.sog.severity = 2;
     }
@@ -859,12 +951,12 @@ BerthingDisplayData berthingpi_pi::BuildDisplayData() const {
   }
 
   if (has_heading) {
-    data.heading = MakeValue(wxString::Format("%.1f deg", m_vessel.heading_deg));
+    data.heading = MakeValue(wxString::Format("%.1f deg", vessel.heading_deg));
   } else {
     data.heading.severity = 2;
   }
   if (has_rot) {
-    data.rot = MakeValue(wxString::Format("%.2f deg/min", m_vessel.rot_deg_min));
+    data.rot = MakeValue(wxString::Format("%.2f deg/min", vessel.rot_deg_min));
   } else {
     data.rot.severity = 2;
   }
@@ -896,7 +988,19 @@ BerthingDisplayData berthingpi_pi::BuildDisplayData() const {
     data.pivot_distance.severity = 2;
   }
 
-  if (!has_position) {
+  if (m_settings.simulation_mode) {
+    if (!has_position) {
+      data.status = MakeValue("SIMULATION - INVALID POSITION", 2);
+    } else if (!has_heading) {
+      data.status = MakeValue("SIMULATION - INVALID HEADING", 2);
+    } else if (m_has_pending_berth_a) {
+      data.status = MakeValue("SIMULATION - CLICK SECOND BERTH POINT", 1);
+    } else if (!m_has_berth) {
+      data.status = MakeValue("SIMULATION - CLICK TWO BERTH POINTS", 1);
+    } else {
+      data.status = MakeValue("SIMULATION - NOT FOR NAVIGATION", 1);
+    }
+  } else if (!has_position) {
     data.status = MakeValue("NO POSITION", 2);
   } else if (!has_heading) {
     data.status = MakeValue("NO TRUE HEADING", 2);
@@ -966,12 +1070,18 @@ void berthingpi_pi::DrawOverlayDC(wxDC& dc, PlugIn_ViewPort* viewport) {
     if (!GeoToPixel(point, viewport, pixel)) {
       return;
     }
-    dc.SetPen(wxPen(*wxBLACK, 1));
+    // OpenCPN 的 wxMemoryDC 回退使用黑色透明掩膜，轮廓和文字不能使用纯黑。
+    dc.SetPen(wxPen(wxColour(20, 20, 20), 1));
     dc.SetBrush(wxBrush(colour));
     dc.DrawCircle(pixel, 5);
-    dc.SetTextForeground(*wxBLACK);
+    dc.SetTextForeground(wxColour(20, 20, 20));
     dc.DrawText(label, pixel + wxPoint(7, -13));
   };
+
+  if (m_settings.simulation_mode) {
+    dc.SetTextForeground(wxColour(200, 0, 0));
+    dc.DrawText("SIMULATION - NOT FOR NAVIGATION", wxPoint(10, 10));
+  }
 
   if (m_has_berth) {
     draw_geo_line(m_berth_a, m_berth_b, wxPen(wxColour(0, 90, 220), 3));
@@ -1013,7 +1123,7 @@ void berthingpi_pi::DrawOverlayDC(wxDC& dc, PlugIn_ViewPort* viewport) {
   if (HasValidCourseAndSpeed() && !m_prediction.empty()) {
     const wxPen prediction_pen(wxColour(150, 210, 240), 2,
                                wxPENSTYLE_SHORT_DASH);
-    GeoPoint previous = m_vessel.position;
+    GeoPoint previous = GetEffectiveVessel().position;
     for (const PredictionPoint& prediction : m_prediction) {
       draw_geo_line(previous, prediction.position, prediction_pen);
       previous = prediction.position;

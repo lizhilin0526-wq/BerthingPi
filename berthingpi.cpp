@@ -126,6 +126,7 @@ void BerthingPanel::UpdateDisplay(const BerthingDisplayData& data) {
   } else {
     m_status_label->SetForegroundColour(m_normal_colour);
   }
+  Layout();
   Refresh();
 }
 
@@ -163,11 +164,34 @@ BerthingSettingsDialog::BerthingSettingsDialog(
   m_prediction_seconds->SetSelection(selected_horizon);
   grid->Add(m_prediction_seconds, wxSizerFlags().Expand());
 
+  m_simulation_latitude = AddTextSetting(
+      this, grid, "SIM latitude (+N / -S)",
+      wxString::Format("%.6f", settings.simulation_latitude), "deg");
+  m_simulation_longitude = AddTextSetting(
+      this, grid, "SIM longitude (+E / -W)",
+      wxString::Format("%.6f", settings.simulation_longitude), "deg");
+  m_simulation_heading = AddTextSetting(
+      this, grid, "SIM true heading",
+      wxString::Format("%.1f", settings.simulation_heading_deg), "deg");
+  m_simulation_cog = AddTextSetting(
+      this, grid, "SIM COG",
+      wxString::Format("%.1f", settings.simulation_cog_deg), "deg");
+  m_simulation_sog = AddTextSetting(
+      this, grid, "SIM SOG",
+      wxString::Format("%.2f", settings.simulation_sog_kn), "kn");
+
   main_sizer->Add(grid, wxSizerFlags().Expand().Border(wxALL, 12));
   m_draw_hull = new wxCheckBox(this, wxID_ANY,
                                "Draw vessel outline at true scale");
   m_draw_hull->SetValue(settings.draw_hull);
   main_sizer->Add(m_draw_hull, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, 12));
+
+  m_simulation_mode = new wxCheckBox(
+      this, wxID_ANY, "SIMULATION MODE - NOT FOR NAVIGATION");
+  m_simulation_mode->SetValue(settings.simulation_mode);
+  m_simulation_mode->SetForegroundColour(wxColour(200, 0, 0));
+  main_sizer->Add(m_simulation_mode,
+                  wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, 12));
 
   main_sizer->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL),
                   wxSizerFlags().Expand().Border(wxALL, 8));
@@ -187,7 +211,12 @@ void BerthingSettingsDialog::OnOk(wxCommandEvent& event) {
   if (!ReadDouble(m_length, candidate.ship_length_m) ||
       !ReadDouble(m_beam, candidate.ship_beam_m) ||
       !ReadDouble(m_antenna_offset, candidate.antenna_offset_m) ||
-      !ReadDouble(m_pivot_ratio, candidate.pivot_ratio_from_bow)) {
+      !ReadDouble(m_pivot_ratio, candidate.pivot_ratio_from_bow) ||
+      !ReadDouble(m_simulation_latitude, candidate.simulation_latitude) ||
+      !ReadDouble(m_simulation_longitude, candidate.simulation_longitude) ||
+      !ReadDouble(m_simulation_heading, candidate.simulation_heading_deg) ||
+      !ReadDouble(m_simulation_cog, candidate.simulation_cog_deg) ||
+      !ReadDouble(m_simulation_sog, candidate.simulation_sog_kn)) {
     wxMessageBox("All numeric fields must contain valid numbers.", "Invalid settings",
                  wxOK | wxICON_WARNING, this);
     return;
@@ -210,12 +239,32 @@ void BerthingSettingsDialog::OnOk(wxCommandEvent& event) {
                  wxOK | wxICON_WARNING, this);
     return;
   }
+  if (candidate.simulation_latitude < -90.0 ||
+      candidate.simulation_latitude > 90.0 ||
+      candidate.simulation_longitude < -180.0 ||
+      candidate.simulation_longitude > 180.0) {
+    wxMessageBox("Simulation latitude or longitude is outside its valid range.",
+                 "Invalid settings", wxOK | wxICON_WARNING, this);
+    return;
+  }
+  if (candidate.simulation_heading_deg < 0.0 ||
+      candidate.simulation_heading_deg >= 360.0 ||
+      candidate.simulation_cog_deg < 0.0 ||
+      candidate.simulation_cog_deg >= 360.0 ||
+      candidate.simulation_sog_kn < 0.0 ||
+      candidate.simulation_sog_kn > 100.0) {
+    wxMessageBox("SIM heading/COG must be 0-359.9 deg and SOG must be 0-100 kn.",
+                 "Invalid settings", wxOK | wxICON_WARNING, this);
+    return;
+  }
 
   const std::array<int, 3> horizons = {10, 20, 30};
   const int selection = m_prediction_seconds->GetSelection();
   candidate.prediction_seconds =
       horizons[selection == wxNOT_FOUND ? 1 : selection];
   candidate.draw_hull = m_draw_hull->GetValue();
+  candidate.simulation_mode = m_simulation_mode->GetValue();
+  candidate.simulation_position_valid = true;
   m_settings = candidate;
   EndModal(wxID_OK);
 }

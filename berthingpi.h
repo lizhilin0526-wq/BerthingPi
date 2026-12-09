@@ -20,6 +20,13 @@ struct BerthingSettings {
   double pivot_ratio_from_bow = 0.33;
   int prediction_seconds = 20;
   bool draw_hull = true;
+  bool simulation_mode = false;
+  bool simulation_position_valid = false;
+  double simulation_latitude = 0.0;
+  double simulation_longitude = 0.0;
+  double simulation_heading_deg = 0.0;
+  double simulation_cog_deg = 0.0;
+  double simulation_sog_kn = 0.0;
 };
 
 // severity：0 正常，1 警告，2 数据失效或输入无效。
@@ -96,6 +103,12 @@ private:
   wxTextCtrl* m_pivot_ratio;
   wxChoice* m_prediction_seconds;
   wxCheckBox* m_draw_hull;
+  wxCheckBox* m_simulation_mode;
+  wxTextCtrl* m_simulation_latitude;
+  wxTextCtrl* m_simulation_longitude;
+  wxTextCtrl* m_simulation_heading;
+  wxTextCtrl* m_simulation_cog;
+  wxTextCtrl* m_simulation_sog;
 };
 
 #endif  // BERTHINGPI_H

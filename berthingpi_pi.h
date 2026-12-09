@@ -104,6 +104,7 @@ private:
   bool HasFreshHeading() const;
   bool HasFreshRot() const;
   bool HasValidCourseAndSpeed() const;
+  VesselState GetEffectiveVessel() const;
 
   ShipGeometry CalculateShipGeometry() const;
   PerpendicularPoint CalculatePerpendicular(const GeoPoint& point) const;
