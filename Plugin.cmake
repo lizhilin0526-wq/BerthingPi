@@ -1,7 +1,8 @@
 # BerthingPi 的 ShipDriver 构建配置，由 GitHub Actions 覆盖到模板根目录。
-set(OCPN_TEST_REPO "" CACHE STRING "Cloudsmith upload is disabled")
-set(OCPN_BETA_REPO "" CACHE STRING "Cloudsmith upload is disabled")
-set(OCPN_RELEASE_REPO "" CACHE STRING "Cloudsmith upload is disabled")
+# 工作流只构建本地产物，不上传 Cloudsmith；模板要求仓库标识非空。
+set(OCPN_TEST_REPO "local/berthingpi" CACHE STRING "Local artifact only; upload is disabled")
+set(OCPN_BETA_REPO "local/berthingpi" CACHE STRING "Local artifact only; upload is disabled")
+set(OCPN_RELEASE_REPO "local/berthingpi" CACHE STRING "Local artifact only; upload is disabled")
 
 set(PKG_NAME BerthingPi)
 set(PKG_VERSION 1.0.0)
