@@ -1,5 +1,5 @@
 ---
-name: build-windows-x64
+name: build-windows-x86
 
 on:
   workflow_dispatch:
@@ -38,11 +38,12 @@ jobs:
         run: |
           Copy-Item "BerthingPi/Plugin.cmake" "shipdriver/Plugin.cmake" -Force
           Copy-Item "BerthingPi/ci/build-windows.bat" "shipdriver/ci/build-windows.bat" -Force
+          Remove-Item "shipdriver/data" -Recurse -Force
 
-      - name: Set up MSVC x64
+      - name: Set up MSVC x86
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
+          arch: x86
 
       - name: Build OpenCPN installation tarball
         shell: cmd
@@ -52,7 +53,7 @@ jobs:
       - name: Upload installation package
         uses: actions/upload-artifact@v4
         with:
-          name: BerthingPi-1.0.0-OpenCPN-5.14.2-Windows-x64
+          name: BerthingPi-1.0.0-OpenCPN-5.14.2-Windows-x86
           path: |
             shipdriver/build/*.tar.gz
             shipdriver/build/*.xml

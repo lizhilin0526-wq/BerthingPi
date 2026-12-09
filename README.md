@@ -2,15 +2,15 @@
 
 BerthingPi 是面向 **OpenCPN 5.14.2 / Plugin API 1.22** 的靠泊辅助与短时运动趋势预判插件。项目使用 C++17、wxWidgets 和 CMake，不依赖额外重型第三方库。
 
-GitHub Actions 的 `build-windows-x64` 工作流会生成 Windows x64 完整安装包。安装包包含插件 DLL 和插件管理器元数据；源码仓库本身不提交这些编译产物。
+GitHub Actions 的 `build-windows-x86` 工作流会生成 Windows x86（32 位）完整安装包。安装包包含插件 DLL 和插件管理器元数据；源码仓库本身不提交这些编译产物。
 
 ## 下载并导入完整安装包
 
-1. 打开仓库的 **Actions → build-windows-x64**，选择已成功完成的构建。
-2. 下载构建产物 **BerthingPi-1.0.0-OpenCPN-5.14.2-Windows-x64** 并解压，得到 `.tar.gz` 安装包和 XML 元数据。
+1. 打开仓库的 **Actions → build-windows-x86**，选择已成功完成的构建。
+2. 下载构建产物 **BerthingPi-1.0.0-OpenCPN-5.14.2-Windows-x86** 并解压，得到 `.tar.gz` 安装包和 XML 元数据。
 3. 在 OpenCPN 5.14.2 中进入 **Options → Plugins → Import**，选择该 `.tar.gz` 文件。
 4. 导入后在插件列表中启用 **BerthingPi**。不要将 `.tar.gz` 解压后手动混放 DLL；应由插件管理器完成安装。
-5. 如果导入或加载失败，检查 OpenCPN 版本、Windows x64 架构和 OpenCPN 日志。
+5. 如果导入或加载失败，检查 OpenCPN 版本、Windows x86 架构和 OpenCPN 日志。
 
 也可以在已推送的工作流页面手动点击 **Run workflow**，重新生成安装包。
 
