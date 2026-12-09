@@ -39,6 +39,7 @@ jobs:
           Copy-Item "BerthingPi/Plugin.cmake" "shipdriver/Plugin.cmake" -Force
           Copy-Item "BerthingPi/ci/build-windows.bat" "shipdriver/ci/build-windows.bat" -Force
           Remove-Item "shipdriver/data" -Recurse -Force
+          Remove-Item "shipdriver/po/*.po" -Force
 
       - name: Set up MSVC x86
         uses: ilammy/msvc-dev-cmd@v1
