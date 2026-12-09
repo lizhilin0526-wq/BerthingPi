@@ -79,12 +79,12 @@ cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DOCPN_ROOT=C:/src/OpenCPN
 cmake --build build --config Release
 ```
 
-Visual Studio 多配置生成器通常将结果放在 `build\Release\berthingpi.dll`。本步骤由使用者在具备开发环境的电脑上执行；源码包本身不附带该 DLL。
+Visual Studio 多配置生成器通常将结果放在 `build\Release\berthingpi_pi.dll`。本步骤由使用者在具备开发环境的电脑上执行；源码包本身不附带该 DLL。
 
 ## 手动加载到 OpenCPN
 
 1. 关闭 OpenCPN。
-2. 将生成的 `berthingpi.dll` 复制到当前 OpenCPN 安装实际使用的 `plugins` 目录。传统 Windows 安装通常位于 `C:\Program Files\OpenCPN\plugins`，插件管理器或便携安装可能使用其他目录。
+2. 将生成的 `berthingpi_pi.dll` 复制到当前 OpenCPN 安装实际使用的 `plugins` 目录。传统 Windows 安装通常位于 `C:\Program Files\OpenCPN\plugins`，插件管理器或便携安装可能使用其他目录。
 3. 启动 OpenCPN，进入 **Options → Plugins**，找到 **BerthingPi** 并启用。
 4. 确认版本、目标架构和运行库一致。如果插件未出现在列表中，应检查 OpenCPN 日志、DLL 架构、依赖 DLL 和 API 版本。
 

@@ -73,7 +73,7 @@ if(MSVC)
 endif()
 
 if(WIN32)
-  set_target_properties(berthingpi PROPERTIES PREFIX "")
+  set_target_properties(berthingpi PROPERTIES PREFIX "" OUTPUT_NAME "berthingpi_pi")
 endif()
 
 target_link_libraries(berthingpi PRIVATE ${wxWidgets_LIBRARIES})

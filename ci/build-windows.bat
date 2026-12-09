@@ -35,7 +35,7 @@ set "METADATA="
 set "PLUGIN_DLL="
 for %%f in (*.tar.gz) do set "TARBALL=%%f"
 for %%f in (*.xml) do set "METADATA=%%f"
-for /r app %%f in (BerthingPi.dll) do if exist "%%f" set "PLUGIN_DLL=%%f"
+for /r app %%f in (berthingpi_pi.dll) do if exist "%%f" set "PLUGIN_DLL=%%f"
 if not defined TARBALL exit /b 1
 if not defined METADATA exit /b 1
 if not defined PLUGIN_DLL exit /b 1

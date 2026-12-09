@@ -45,6 +45,8 @@ set(SRC
 set(PKG_API_LIB api-22)
 
 macro(late_init)
+  # OpenCPN 插件加载器只扫描 *_pi.dll，不能使用 BerthingPi.dll。
+  set_target_properties(${PACKAGE_NAME} PROPERTIES OUTPUT_NAME "berthingpi_pi")
   if(MSVC)
     target_compile_definitions(${PACKAGE_NAME} PRIVATE MAKING_PLUGIN __MSVC__)
     target_compile_options(${PACKAGE_NAME} PRIVATE /utf-8)
