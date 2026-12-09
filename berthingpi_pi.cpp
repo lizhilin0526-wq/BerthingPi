@@ -1,8 +1,8 @@
 #include "berthingpi_pi.h"
 
-#include <wx/artprov.h>
 #include <wx/dc.h>
 #include <wx/fileconf.h>
+#include <wx/image.h>
 #include <wx/msgdlg.h>
 #include <wx/utils.h>
 #include <wx/window.h>
@@ -136,6 +136,80 @@ wxString FormatLongitude(double longitude) {
          wxString::Format(" %.6f deg", std::abs(longitude));
 }
 
+constexpr int kToolbarIconSize = 32;
+struct IconColour {
+  unsigned char red;
+  unsigned char green;
+  unsigned char blue;
+};
+
+wxImage MakeTransparentIcon() {
+  wxImage image(kToolbarIconSize, kToolbarIconSize, false);
+  image.SetAlpha();
+  for (int y = 0; y < kToolbarIconSize; ++y) {
+    for (int x = 0; x < kToolbarIconSize; ++x) {
+      image.SetRGB(x, y, 0, 0, 0);
+      image.SetAlpha(x, y, 0);
+    }
+  }
+  return image;
+}
+
+void PaintIconPixel(wxImage& image, int x, int y, const IconColour& colour) {
+  image.SetRGB(x, y, colour.red, colour.green, colour.blue);
+  image.SetAlpha(x, y, 255);
+}
+
+void DrawIconLine(wxImage& image, double x0, double y0, double x1, double y1,
+                  double thickness, const IconColour& colour) {
+  const int min_x = std::max(
+      0, static_cast<int>(std::floor(std::min(x0, x1) - thickness)));
+  const int max_x = std::min(
+      kToolbarIconSize - 1,
+      static_cast<int>(std::ceil(std::max(x0, x1) + thickness)));
+  const int min_y = std::max(
+      0, static_cast<int>(std::floor(std::min(y0, y1) - thickness)));
+  const int max_y = std::min(
+      kToolbarIconSize - 1,
+      static_cast<int>(std::ceil(std::max(y0, y1) + thickness)));
+  const double dx = x1 - x0;
+  const double dy = y1 - y0;
+  const double length_squared = dx * dx + dy * dy;
+
+  for (int y = min_y; y <= max_y; ++y) {
+    for (int x = min_x; x <= max_x; ++x) {
+      const double px = x + 0.5;
+      const double py = y + 0.5;
+      const double projection =
+          length_squared > 0.0
+              ? ((px - x0) * dx + (py - y0) * dy) / length_squared
+              : 0.0;
+      const double t = std::max(0.0, std::min(1.0, projection));
+      if (std::hypot(px - (x0 + t * dx), py - (y0 + t * dy)) * 2.0 <=
+          thickness) {
+        PaintIconPixel(image, x, y, colour);
+      }
+    }
+  }
+}
+
+void DrawIconDisc(wxImage& image, double centre_x, double centre_y,
+                  double radius, const IconColour& colour) {
+  const int min_x = std::max(0, static_cast<int>(std::floor(centre_x - radius)));
+  const int max_x = std::min(kToolbarIconSize - 1,
+                             static_cast<int>(std::ceil(centre_x + radius)));
+  const int min_y = std::max(0, static_cast<int>(std::floor(centre_y - radius)));
+  const int max_y = std::min(kToolbarIconSize - 1,
+                             static_cast<int>(std::ceil(centre_y + radius)));
+  for (int y = min_y; y <= max_y; ++y) {
+    for (int x = min_x; x <= max_x; ++x) {
+      if (std::hypot(x + 0.5 - centre_x, y + 0.5 - centre_y) <= radius) {
+        PaintIconPixel(image, x, y, colour);
+      }
+    }
+  }
+}
+
 }  // namespace
 
 extern "C" DECL_EXP opencpn_plugin* create_pi(void* plugin_manager) {
@@ -242,11 +316,30 @@ wxString berthingpi_pi::GetLongDescription() {
 int berthingpi_pi::GetToolbarToolCount() { return 3; }
 
 void berthingpi_pi::CreateToolbarIcons() {
-  const wxSize icon_size(32, 32);
-  m_mode_icon = wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_TOOLBAR, icon_size);
-  m_clear_icon = wxArtProvider::GetBitmap(wxART_DELETE, wxART_TOOLBAR, icon_size);
-  m_settings_icon =
-      wxArtProvider::GetBitmap(wxART_HELP_SETTINGS, wxART_TOOLBAR, icon_size);
+  // 自绘透明图标，避免 OpenCPN 的主题 ArtProvider 将部分 wxART 图标显示为黑块。
+  const IconColour green{0, 153, 85};
+  const IconColour red{204, 51, 51};
+  const IconColour grey{80, 90, 105};
+  const IconColour blue{45, 115, 175};
+
+  wxImage mode = MakeTransparentIcon();
+  DrawIconLine(mode, 7, 16, 13, 23, 3.2, green);
+  DrawIconLine(mode, 13, 23, 26, 8, 3.2, green);
+  m_mode_icon = wxBitmap(mode);
+
+  wxImage clear = MakeTransparentIcon();
+  DrawIconLine(clear, 8, 8, 24, 24, 3.0, red);
+  DrawIconLine(clear, 24, 8, 8, 24, 3.0, red);
+  m_clear_icon = wxBitmap(clear);
+
+  wxImage settings = MakeTransparentIcon();
+  DrawIconLine(settings, 6, 9, 26, 9, 2.0, grey);
+  DrawIconLine(settings, 6, 16, 26, 16, 2.0, grey);
+  DrawIconLine(settings, 6, 23, 26, 23, 2.0, grey);
+  DrawIconDisc(settings, 12, 9, 3.2, blue);
+  DrawIconDisc(settings, 21, 16, 3.2, blue);
+  DrawIconDisc(settings, 15, 23, 3.2, blue);
+  m_settings_icon = wxBitmap(settings);
 }
 
 void berthingpi_pi::LoadConfig() {
