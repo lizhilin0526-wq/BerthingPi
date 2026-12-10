@@ -230,8 +230,12 @@ int berthingpi_pi::Init() {
 
   m_aui_manager = GetFrameAuiManager();
   wxWindow* canvas = GetOCPNCanvasWindow();
-  if (m_aui_manager && canvas) {
-    m_panel = new BerthingPanel(canvas, this);
+  // AUI 面板必须隶属于被管理主窗口，否则双画布布局会覆盖面板。
+  wxWindow* managed_window =
+      m_aui_manager ? m_aui_manager->GetManagedWindow() : nullptr;
+  wxWindow* panel_parent = managed_window ? managed_window : canvas;
+  if (m_aui_manager && panel_parent) {
+    m_panel = new BerthingPanel(panel_parent, this);
     m_aui_manager->AddPane(
         m_panel,
         wxAuiPaneInfo()
@@ -677,12 +681,14 @@ void berthingpi_pi::ShowSettingsDialog() {
   UpdateDerivedData();
   UpdatePanel();
   if (m_settings.simulation_mode && m_settings.simulation_position_valid &&
-      m_has_current_viewport &&
+      canvas && m_has_current_viewport &&
       std::isfinite(m_current_viewport.view_scale_ppm) &&
       m_current_viewport.view_scale_ppm > 0.0) {
+    // 视野过小时至少放大到 0.5 像素/米，避免输入参数后仍看不见船体。
+    const double target_scale =
+        std::max(m_current_viewport.view_scale_ppm, 0.5);
     CanvasJumpToPosition(canvas, m_settings.simulation_latitude,
-                         m_settings.simulation_longitude,
-                         m_current_viewport.view_scale_ppm);
+                         m_settings.simulation_longitude, target_scale);
   }
   RequestChartRefresh();
 }

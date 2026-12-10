@@ -107,7 +107,7 @@ Visual Studio 多配置生成器通常将结果放在 `build\Release\berthingpi_
 ### 无 GNSS 的模拟演示
 
 1. 点击第三个设置按钮，填写 **SIM latitude**、**SIM longitude**、**SIM true heading**、**SIM COG** 和 **SIM SOG**。首次打开且没有已保存模拟船位时，纬经度默认取当前海图视野中心。
-2. 勾选红色的 **SIMULATION MODE - NOT FOR NAVIGATION**，点击 **OK**。插件会将海图移动到模拟船位，保持当前缩放比例。
+2. 勾选红色的 **SIMULATION MODE - NOT FOR NAVIGATION**，点击 **OK**。插件会将海图移动到模拟船位；如果原比例过小，会自动放大到便于观察船体的比例。
 3. 点击第一个勾选按钮开启靠泊模式。面板和海图左上角会显示 **SIMULATION**，并显示模拟船位、HDG、COG、SOG、船体和预测轨迹。
 4. 在海图上点击两点生成泊位线后，可检查船首、船尾、转心距离及辅助线。
 5. 模拟参数会保留，但模拟开关在每次重启后自动关闭，必须重新明确开启。模拟数据与接收的真实 GNSS/NMEA 状态分开保存，不能用于实际导航。
